@@ -1,0 +1,32 @@
+﻿# Lucas & Mason Reservations
+
+This standalone Cloudflare Pages project books Lucas Daoust, Mason Mercaldi, or both together. It offers one-hour appointments from 9 a.m. to 5 p.m. Eastern Time, seven days a week, up to 30 days ahead. The server requires five hours of notice. A joint booking reserves both calendars together, and the database prevents double-booking.
+
+## Deploy from a Git repository
+
+1. Put `README.md`, `schema.sql`, and the entire `site` folder at the root of a new repository. Keep the files inside `site` together.
+2. In Cloudflare Pages, import the repository and select the branch to deploy. Use the following build settings. [Cloudflare Git integration guide](https://developers.cloudflare.com/pages/get-started/git-integration/)
+
+| Build setting | Value |
+| --- | --- |
+| Framework preset | None |
+| Build command | `exit 0` |
+| Build output directory | `site` |
+| Root directory | Leave blank |
+
+## Connect the database and email
+
+1. Open the new Pages project in Cloudflare.
+2. Create a Cloudflare D1 database. Run the statement in `schema.sql` in its console. Add the database to the Pages project's production bindings as `BOOKINGS_DB`.
+3. In the project's production Variables and Secrets, set the following values. Store the Resend key and recipient addresses as secrets.
+
+| Setting | Value |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key with sending permission |
+| `BOOKING_FROM_EMAIL` | Sender on your Resend-verified domain |
+| `LUCAS_EMAIL` | Lucas's email address from the booking brief |
+| `MASON_EMAIL` | Mason's email address from the booking brief |
+
+4. Redeploy after setting the bindings and secrets. Verify both hosts with a test appointment and check each inbox. A Resend acceptance confirms submission to Resend. Inbox delivery can be checked in the recipient inbox or Resend delivery logs.
+
+Each selected host receives a separate message with the Eastern date and time, duration, booker's name and reply address, and any appointment notes. If email submission fails after the reservation is recorded, the booking page keeps the slot reserved and lets the booker retry the notification with the same details.
