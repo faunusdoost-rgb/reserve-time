@@ -21,6 +21,10 @@ This standalone Cloudflare Pages project books Lucas Daoust, Mason Mercaldi, or 
 3. If you already created the database using the original schema, run `add-booking-details.sql` once before deploying this version.
 4. Redeploy after setting the binding. View reservations in the D1 console with `SELECT host, start, booking_details FROM reservations ORDER BY start;`. Start times are stored in UTC. Keep access to the database private because the details include visitor contact information.
 
+## Change booking hours
+
+On GitHub, open `site/_worker.js` and edit the `START_HOURS` lists near the top. Each number is a one-hour appointment start in 24-hour Eastern Time. For example, `[14, 15, 16]` offers 2 p.m., 3 p.m., and 4 p.m. each day. Joint bookings only offer hours on both lists. Commit to `main` and deploy the new commit. Existing reservations stay in the database.
+
 ## Optional email notifications
 
 Bookings work with the database alone. To enable email, add these values in the project's production Variables and Secrets, then redeploy. Store the Resend key and recipient addresses as secrets.

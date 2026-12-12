@@ -16,7 +16,8 @@ function message(text, error = false) {
 
 function updateTimes(preferred = '') {
   const times = days[date.value] || [];
-  start.replaceChildren(new Option(times.length ? 'Choose a time' : 'No times available', ''));
+  const placeholder = !date.value ? 'Choose a date' : times.length ? 'Choose a time' : 'No times available';
+  start.replaceChildren(new Option(placeholder, ''));
   for (const time of times) start.add(new Option(timeLabel.format(new Date(time)), time));
   if (times.includes(preferred)) start.value = preferred;
   start.disabled = !times.length;
@@ -39,7 +40,7 @@ async function loadTimes(preferredDate = '', preferredTime = '') {
     date.replaceChildren(new Option(dates.length ? 'Choose a date' : 'No dates available', ''));
     for (const day of dates) date.add(new Option(dateLabel.format(new Date(day)), day));
     date.disabled = !dates.length;
-    if (dates.includes(preferredDate)) date.value = preferredDate;
+    if (dates.length) date.value = dates.includes(preferredDate) ? preferredDate : dates[0];
     updateTimes(preferredTime);
   } catch {
     if (currentLoad !== loadNumber) return;

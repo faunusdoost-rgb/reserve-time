@@ -3,6 +3,11 @@
   mason: { name: 'Mason Mercaldi' },
   both: { name: 'Lucas Daoust and Mason Mercaldi' }
 };
+// Each number is a one-hour appointment start in 24-hour Eastern Time.
+const START_HOURS = {
+  lucas: [9, 10, 11, 12, 13, 14, 15, 16],
+  mason: [9, 10, 11, 12, 13, 14, 15, 16]
+};
 const HOUR = 60 * 60 * 1000;
 const ADVANCE = 5 * HOUR;
 const WINDOW = 30 * 24 * HOUR;
@@ -11,11 +16,15 @@ const eastern = new Intl.DateTimeFormat('en-CA', {
   hour: '2-digit', hourCycle: 'h23'
 });
 
-function localSlot(time) {
+function localSlot(time, host) {
   const { year, month, day, hour } = Object.fromEntries(
     eastern.formatToParts(time).map(({ type, value }) => [type, value])
   );
-  return { day: [year, month, day].join('-'), open: Number(hour) >= 9 && Number(hour) < 17 };
+  const startHour = Number(hour);
+  const open = host === 'both'
+    ? START_HOURS.lucas.includes(startHour) && START_HOURS.mason.includes(startHour)
+    : START_HOURS[host].includes(startHour);
+  return { day: [year, month, day].join('-'), open };
 }
 
 function json(data, status = 200) {
@@ -35,7 +44,7 @@ async function availability(env, host, now) {
   const booked = new Set(results.map(({ start }) => start));
   const days = {};
   for (let time = first; time <= last; time += HOUR) {
-    const { day, open } = localSlot(time);
+    const { day, open } = localSlot(time, host);
     const start = new Date(time).toISOString();
     if (open && !booked.has(start)) (days[day] ??= []).push(start);
   }
@@ -116,7 +125,7 @@ async function reserve(request, env, now) {
   }
   const time = Date.parse(start);
   if (!Number.isFinite(time) || time % HOUR !== 0 || new Date(time).toISOString() !== start ||
-      time > now + WINDOW || !localSlot(time).open) {
+      time > now + WINDOW) {
     return problem('Choose a time from the available appointments.', 400);
   }
   const hosts = host === 'both' ? ['lucas', 'mason'] : [host];
@@ -129,7 +138,8 @@ async function reserve(request, env, now) {
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const db = env.BOOKINGS_DB;
   const [firstHost, lastHost] = [hosts[0], hosts.at(-1)];
-  if (time >= now + ADVANCE) {
+  const slotOpen = localSlot(time, host).open;
+  if (time >= now + ADVANCE && slotOpen) {
     await db.prepare(`
       INSERT INTO reservations (host, start, request_hash, booking_details)
       SELECT selected.host, ?, ?, ?
@@ -144,6 +154,7 @@ async function reserve(request, env, now) {
     'SELECT host, request_hash, notified FROM reservations WHERE start = ? AND host IN (?, ?)'
   ).bind(start, firstHost, lastHost).all();
   if (records.length !== hosts.length || records.some(record => record.request_hash !== hash)) {
+    if (!slotOpen) return problem('That start time is no longer offered. Please choose another.', 409);
     return problem(time < now + ADVANCE ? 'Reserve at least five hours in advance.' : 'That time was just booked. Please choose another.', 409);
   }
   const notifications = emailEnabled ? await Promise.all(records.map(async record => {
