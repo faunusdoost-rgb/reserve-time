@@ -120,11 +120,9 @@ async function reserve(request, env, now) {
     return problem('Choose a time from the available appointments.', 400);
   }
   const hosts = host === 'both' ? ['lucas', 'mason'] : [host];
-  if (!env.RESEND_API_KEY || !env.BOOKING_FROM_EMAIL ||
-      (hosts.includes('lucas') && !env.LUCAS_EMAIL) ||
-      (hosts.includes('mason') && !env.MASON_EMAIL)) {
-    return problem('Reservations are paused while email is being set up.', 503);
-  }
+  const emailEnabled = Boolean(env.RESEND_API_KEY && env.BOOKING_FROM_EMAIL &&
+    (!hosts.includes('lucas') || env.LUCAS_EMAIL) &&
+    (!hosts.includes('mason') || env.MASON_EMAIL));
 
   const data = { host, start, name, email, details };
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(data)));
@@ -133,13 +131,14 @@ async function reserve(request, env, now) {
   const [firstHost, lastHost] = [hosts[0], hosts.at(-1)];
   if (time >= now + ADVANCE) {
     await db.prepare(`
-      INSERT INTO reservations (host, start, request_hash)
-      SELECT selected.host, ?, ?
+      INSERT INTO reservations (host, start, request_hash, booking_details)
+      SELECT selected.host, ?, ?, ?
       FROM (SELECT ? AS host UNION SELECT ?) AS selected
       WHERE NOT EXISTS (
         SELECT 1 FROM reservations WHERE start = ? AND host IN (?, ?)
       )
-    `).bind(start, hash, firstHost, lastHost, start, firstHost, lastHost).run();
+    `).bind(start, hash, JSON.stringify({ name, email, details }), firstHost, lastHost,
+      start, firstHost, lastHost).run();
   }
   const { results: records } = await db.prepare(
     'SELECT host, request_hash, notified FROM reservations WHERE start = ? AND host IN (?, ?)'
@@ -147,15 +146,16 @@ async function reserve(request, env, now) {
   if (records.length !== hosts.length || records.some(record => record.request_hash !== hash)) {
     return problem(time < now + ADVANCE ? 'Reserve at least five hours in advance.' : 'That time was just booked. Please choose another.', 409);
   }
-  const notifications = await Promise.all(records.map(async record => {
+  const notifications = emailEnabled ? await Promise.all(records.map(async record => {
     if (record.notified) return true;
     if (time <= now || !await notify(env, record.host, data, 'booking-' + record.host + '-' + hash)) return false;
     await db.prepare('UPDATE reservations SET notified = 1 WHERE host = ? AND start = ?').bind(record.host, start).run();
     return true;
-  }));
+  })) : [];
   return json({
     host: HOSTS[host].name,
-    notified: notifications.every(Boolean),
+    emailEnabled,
+    notified: emailEnabled && notifications.every(Boolean),
     preview: env.BOOKING_PREVIEW === '1'
   }, 201);
 }

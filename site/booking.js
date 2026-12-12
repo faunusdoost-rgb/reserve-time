@@ -78,13 +78,15 @@ form.addEventListener('submit', async event => {
     const appointment = new Intl.DateTimeFormat('en-US', {
       dateStyle: 'full', timeStyle: 'short', timeZone: 'America/New_York'
     }).format(new Date(data.start));
-    message('Reserved with ' + result.host + ' on ' + appointment + ' Eastern Time. ' +
-      (result.preview ? 'Preview only. No email was sent.' :
-        result.notified ? 'The selected host or hosts were emailed the details.' :
-        'Email delivery could not be confirmed. Submit the same details again to retry the notification.'),
-      !result.notified);
-    if (result.notified) form.elements.details.value = '';
-    refresh = result.notified;
+    const emailFailed = result.emailEnabled && !result.notified;
+    const emailStatus = result.preview ? 'Preview only. No email was sent.' :
+      result.notified ? 'The selected host or hosts were emailed the details.' :
+      emailFailed ? 'Email delivery could not be confirmed. Submit the same details again to retry the notification.' :
+      'Automatic emails are turned off.';
+    message('Reserved with ' + result.host + ' on ' + appointment + ' Eastern Time. ' + emailStatus,
+      emailFailed);
+    if (!emailFailed) form.elements.details.value = '';
+    refresh = !emailFailed;
   } catch (error) {
     message(error instanceof TypeError ? 'Connection interrupted. Submit again to check your reservation.' : error.message, true);
   } finally {
